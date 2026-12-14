@@ -18,15 +18,42 @@ spec:
       {{- include "django-tutorial.selectorLabels" . | nindent 6 }}
   template:
     metadata:
-      {{- with .Values.podAnnotations }}
       annotations:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        checksum/migration-compat: {{ include (print $.Template.BasePath "/migration-compat-configmap.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 10 }}
+        {{- end }}
       labels:
-        {{- include "django-tutorial.selectorLabels" . | nindent 8 }}
+        {{- include "django-tutorial.selectorLabels" . | nindent 10 }}
     spec:
       automountServiceAccountToken: {{ .Values.automountServiceAccountToken }}
       terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      initContainers:
+        - name: sqlite-migrations
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - python
+            - /opt/migrate_with_sqlite_compat.py
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "django-tutorial.fullname" . }}-config
+          env:
+            - name: DJANGO_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "django.secretKey.existingSecret must name an existing Kubernetes Secret" .Values.django.secretKey.existingSecret }}
+                  key: {{ .Values.django.secretKey.key | quote }}
+          volumeMounts:
+            - name: sqlite-data
+              mountPath: {{ .Values.persistence.mountPath | quote }}
+            - name: migration-compat
+              mountPath: /opt/migrate_with_sqlite_compat.py
+              subPath: migrate_with_sqlite_compat.py
+              readOnly: true
       {{- with .Values.podSecurityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}
@@ -90,3 +117,6 @@ spec:
           {{- else }}
           emptyDir: {}
           {{- end }}
+        - name: migration-compat
+          configMap:
+            name: {{ include "django-tutorial.fullname" . }}-migration-compat

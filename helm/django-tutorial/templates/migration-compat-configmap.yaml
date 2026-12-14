@@ -1,0 +1,53 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "django-tutorial.fullname" . }}-migration-compat
+  labels:
+    {{- include "django-tutorial.labels" . | nindent 4 }}
+data:
+  migrate_with_sqlite_compat.py: |
+    import os
+    import sys
+    
+    os.chdir("/app")
+    sys.path.insert(0, "/app")
+
+    os.environ.setdefault(
+        "DJANGO_SETTINGS_MODULE",
+        "mysite.settings"
+    )
+
+    import django
+    django.setup()
+
+    from django.core.management import call_command
+    from django.db.backends.sqlite3.schema import DatabaseSchemaEditor
+
+    def patched_enter(self):
+        self.connection.disable_constraint_checking()
+
+        with self.connection.cursor() as cursor:
+            cursor.execute("PRAGMA legacy_alter_table = ON")
+
+        return super(DatabaseSchemaEditor, self).__enter__()
+
+    def patched_exit(self, exc_type, exc_value, traceback):
+        super(DatabaseSchemaEditor, self).__exit__(
+            exc_type,
+            exc_value,
+            traceback
+        )
+
+        with self.connection.cursor() as cursor:
+            cursor.execute("PRAGMA legacy_alter_table = OFF")
+
+        self.connection.enable_constraint_checking()
+
+    DatabaseSchemaEditor.__enter__ = patched_enter
+    DatabaseSchemaEditor.__exit__ = patched_exit
+
+    call_command(
+        "migrate",
+        interactive=False,
+        verbosity=1
+    )
