@@ -1,0 +1,89 @@
+image:
+  repository: ghcr.io/firax666/django-tutorial
+  tag: latest
+  pullPolicy: Always
+
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+replicaCount: 1
+
+# The image runs as UID/GID 10001 (user django, configured in Dockerfile).
+podSecurityContext:
+  fsGroup: 10001
+  fsGroupChangePolicy: OnRootMismatch
+
+containerSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+
+# The app does not need access to the Kubernetes API.
+automountServiceAccountToken: false
+terminationGracePeriodSeconds: 30
+
+service:
+  type: ClusterIP
+  port: 8000
+
+# Non-secret variables are placed in a ConfigMap and injected into the container.
+# Names/values are based on .env.example
+env:
+  DJANGO_DEBUG: "False"
+  DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1,django.local"
+  DJANGO_LANGUAGE_CODE: "en-us"
+  DJANGO_TIME_ZONE: "America/Sao_Paulo"
+  DB_ENGINE: "django.db.backends.sqlite3"
+  DB_NAME: "/app/data/db.sqlite3"
+
+# This Secret is created separately with kubectl. Do not put its value in values.yaml.
+django:
+  secretKey:
+    existingSecret: django-tutorial-secret
+    key: DJANGO_SECRET_KEY
+
+# SQLite is a file, not a separate database server. The PVC stores the file outside
+# the container filesystem so the database survives Pod replacement/restarts.
+persistence:
+  enabled: true
+  existingClaim: ""
+  storageClassName: standard
+  accessModes:
+    - ReadWriteOnce
+  size: 1Gi
+  mountPath: /app/data
+  annotations: {}
+
+# TCP probes are used because no dedicated Django health endpoint was specified.
+# A TCP readiness probe only confirms that Gunicorn accepts connections on port 8000.
+probes:
+  startup:
+    periodSeconds: 10
+    timeoutSeconds: 1
+    failureThreshold: 30
+  readiness:
+    periodSeconds: 5
+    timeoutSeconds: 1
+    failureThreshold: 3
+  liveness:
+    periodSeconds: 20
+    timeoutSeconds: 1
+    failureThreshold: 3
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: "1"
+    memory: 512Mi
+
+extraEnv: []
+
+podAnnotations: {}

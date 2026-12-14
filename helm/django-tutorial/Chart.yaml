@@ -1,0 +1,6 @@
+apiVersion: v2
+name: django-tutorial
+description: Helm chart for the Django Polls application using persistent SQLite storage.
+type: application
+version: 0.1.0
+appVersion: "latest"
