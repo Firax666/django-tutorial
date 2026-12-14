@@ -1,0 +1,14 @@
+Django Polls has been deployed.
+
+Check the rollout:
+  kubectl get pods,svc,pvc -n {{ .Release.Namespace }}
+
+Forward the Service to localhost:8000 (keep this terminal open):
+  kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "django-tutorial.fullname" . }} 8000:8000
+
+Then open the Polls app (assuming the Django tutorial URL configuration):
+  http://127.0.0.1:8000/polls/
+
+The SQLite database is stored in the PersistentVolumeClaim. The PVC is intentionally
+kept by Helm during `helm uninstall`; delete it manually only when you intend to delete
+the database permanently.
